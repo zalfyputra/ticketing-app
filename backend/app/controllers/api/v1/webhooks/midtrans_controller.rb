@@ -2,9 +2,6 @@ class Api::V1::Webhooks::MidtransController < ApplicationController
   # The signature is the authentication.
   allow_unauthenticated_access
 
-  # Database errors must stay a 500 here, not become the usual 4xx, so Midtrans sends the notification again.
-  rescue_from(ActiveRecord::ActiveRecordError) { |error| raise error }
-
   def create
     notification = Midtrans::Notification.new(notification_params)
     unless notification.authentic?
@@ -25,6 +22,11 @@ class Api::V1::Webhooks::MidtransController < ApplicationController
     end
 
     head :ok
+  rescue ActiveRecord::ActiveRecordError => error
+    # 503, not 500: Midtrans repeats a notification four times after a 503 but only once after a 500.
+    # Not a rescue_from, because Rails logs the message of what that handles, and it can contain a ticket code.
+    logger.error("Midtrans notification for #{order ? "order #{order.id}" : "an unidentified order"} failed: #{error.class}")
+    render_error("temporarily_unavailable", status: 503, message: "Temporarily unavailable, try again later")
   end
 
   private

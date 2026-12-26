@@ -191,12 +191,51 @@ RSpec.describe "Midtrans webhook", type: :request do
     expect(log).to include('Midtrans notification for an unknown order: "payment_notif_test_1"')
   end
 
-  it "lets a database error through as a server error, so Midtrans retries" do
-    allow(SecureRandom).to receive(:alphanumeric).and_return("A" * 12)
+  describe "database errors" do
+    {
+      "a lost connection" => -> { raise ActiveRecord::ConnectionFailed, "secret-detail" },
+      "an exhausted pool" => -> { raise ActiveRecord::ConnectionTimeoutError, "secret-detail" },
+      "an invalid record" => -> { raise ActiveRecord::RecordInvalid.new(Ticket.new.tap { |t| t.errors.add(:base, "secret-detail") }) },
+      "a missing record" => -> { raise ActiveRecord::RecordNotFound, "secret-detail" },
+      "a ticket code collision" => -> { "A" * 12 }
+    }.each do |name, code_source|
+      it "answers 503 for #{name}, so a repeat of the notification pays the order" do
+        allow(SecureRandom).to receive(:alphanumeric) { code_source.call }
 
-    expect { notify_signed }.to raise_error(ActiveRecord::RecordNotUnique)
-    expect(order.reload).to be_pending
-    expect(Ticket.count).to eq(0)
+        log = capture_log do
+          expect { expect_no_change { notify_signed } }.not_to have_enqueued_mail
+        end
+
+        expect_error(:service_unavailable, "temporarily_unavailable")
+        expect(order.reload).to be_pending
+        expect(log).to match(/Midtrans notification for order #{order.id} failed: ActiveRecord::\w+$/)
+        expect(log + response.body).not_to match(/secret-detail|TKT-|duplicate key/)
+
+        allow(SecureRandom).to receive(:alphanumeric).and_call_original
+        notify_signed
+        expect(response).to have_http_status(:ok)
+        expect(order.reload).to be_paid
+        expect(order.tickets.count).to eq(2)
+      end
+    end
+
+    it "answers 503 when the order cannot be looked up" do
+      params = signed_notification(order)
+      allow(Order).to receive(:find_by).and_raise(ActiveRecord::ConnectionNotEstablished, "secret-detail")
+
+      log = capture_log { notify(params) }
+
+      expect_error(:service_unavailable, "temporarily_unavailable")
+      expect(log).to include("Midtrans notification for an unidentified order failed: ActiveRecord::ConnectionNotEstablished")
+      expect(log).not_to include("secret-detail")
+    end
+
+    it "does not hide other errors" do
+      allow(SecureRandom).to receive(:alphanumeric).and_raise(NoMethodError, "a bug")
+
+      expect { notify_signed }.to raise_error(NoMethodError, "a bug")
+      expect(order.reload).to be_pending
+    end
   end
 
   it "keeps the signature, the server key, and ticket codes out of the log" do
