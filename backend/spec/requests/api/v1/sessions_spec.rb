@@ -97,18 +97,29 @@ RSpec.describe "Sessions", type: :request do
     end
 
     it "never logs the password or the token" do
-      log = StringIO.new
-      logger = ActiveSupport::Logger.new(log)
-      Rails.logger.broadcast_to(logger)
-      log_in
-      token = response.parsed_body.dig("data", "token")
-      log_out("Authorization" => "Bearer #{token}")
+      token = nil
+      log = capture_log do
+        log_in
+        token = response.parsed_body.dig("data", "token")
+        log_out("Authorization" => "Bearer #{token}")
+      end
 
-      expect(log.string).to include("[FILTERED]")
-      expect(log.string).not_to include("password123")
-      expect(log.string).not_to include(token)
-    ensure
-      Rails.logger.stop_broadcasting_to(logger)
+      expect(log).to include("[FILTERED]")
+      expect(log).not_to include("password123")
+      expect(log).not_to include(token)
+    end
+
+    it "keeps the password in malformed JSON out of the log" do
+      log = capture_log do
+        post "/api/v1/session", params: '{"email":"budi@example.com","password":"hunter2hunter2",}',
+          headers: { "Content-Type" => "application/json" }
+      end
+
+      expect(response).to have_http_status(:bad_request)
+      expect(response.parsed_body["error"]).to match("code" => "bad_request", "message" => String, "details" => {})
+      expect(log).not_to include("hunter2hunter2")
+      # Proves the parse failure was logged and captured, so the check above cannot pass on an empty log.
+      expect(log).to include("Error occurred while parsing request parameters")
     end
   end
 

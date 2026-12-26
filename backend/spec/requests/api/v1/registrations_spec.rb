@@ -74,6 +74,19 @@ RSpec.describe "Registrations", type: :request do
     expect(response.parsed_body["error"]).to match("code" => "bad_request", "message" => String, "details" => {})
   end
 
+  it "keeps the password in malformed JSON out of the log" do
+    log = capture_log do
+      post "/api/v1/registrations", params: '{"email":"budi@example.com","password":"hunter2hunter2",}',
+        headers: { "Content-Type" => "application/json" }
+    end
+
+    expect(response).to have_http_status(:bad_request)
+    expect(response.parsed_body["error"]).to match("code" => "bad_request", "message" => String, "details" => {})
+    expect(log).not_to include("hunter2hunter2")
+    # Proves the parse failure was logged and captured, so the check above cannot pass on an empty log.
+    expect(log).to include("Error occurred while parsing request parameters")
+  end
+
   it "rejects invalid UTF-8 with a 4xx" do
     body = "{\"name\":\"Budi\",\"email\":\"a\xFF@example.com\",\"password\":\"password123\"}"
     post "/api/v1/registrations", params: body, headers: { "Content-Type" => "application/json" }
