@@ -103,6 +103,39 @@ RSpec.describe Orders::Reserve do
     end
   end
 
+  describe "scheduling the expiry" do
+    it "enqueues ExpireOrderJob at expires_at" do
+      order = nil
+
+      expect { order = reserve.order }.to have_enqueued_job(ExpireOrderJob).once
+      expect(ExpireOrderJob).to have_been_enqueued.with(order.id).at(order.expires_at)
+    end
+
+    it "enqueues nothing for a replay" do
+      reserve
+
+      expect { reserve }.not_to have_enqueued_job
+    end
+
+    it "waits for the surrounding transaction to commit" do
+      expect {
+        Order.transaction do
+          expect { reserve }.not_to have_enqueued_job
+        end
+      }.to have_enqueued_job(ExpireOrderJob).once
+    end
+
+    it "enqueues nothing when the reservation is rolled back" do
+      expect {
+        Order.transaction do
+          reserve
+          raise ActiveRecord::Rollback
+        end
+      }.not_to have_enqueued_job
+      expect(Order.count).to eq(0)
+    end
+  end
+
   describe "the idempotency key" do
     it "is required" do
       expect { reserve(idempotency_key: nil) }.to raise_api_error("idempotency_key_missing")

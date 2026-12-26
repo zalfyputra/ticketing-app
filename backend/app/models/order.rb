@@ -9,4 +9,7 @@ class Order < ApplicationRecord
 
   # Orders that keep their stock and their idempotency key.
   scope :holding_stock, -> { where(status: %w[pending paid]) }
+
+  # Unpaid orders whose hold has run out.
+  scope :overdue, -> { pending.where(expires_at: ..Time.current) }
 end

@@ -21,7 +21,7 @@ module Orders
     def call
       validate_key!
 
-      Order.transaction do
+      result = Order.transaction do
         customer.lock!
         existing = Order.holding_stock.find_by(customer:, idempotency_key:)
         next replay(existing) if existing
@@ -33,6 +33,8 @@ module Orders
         take_stock!(category)
         Result.new(order: create_order!(category), replayed: false)
       end
+      schedule_expiry(result.order) unless result.replayed
+      result
     end
 
     private
@@ -96,6 +98,11 @@ module Orders
         expires_at: Order::HOLD_DURATION.from_now,
         payment_reference: "TIX-#{SecureRandom.hex(10)}"
       )
+    end
+
+    # Runs after the commit. If enqueuing fails, ExpireStaleOrdersJob still expires the order.
+    def schedule_expiry(order)
+      ExpireOrderJob.set(wait_until: order.expires_at).perform_later(order.id)
     end
 
     def reject!(code, message, status: :unprocessable_content)

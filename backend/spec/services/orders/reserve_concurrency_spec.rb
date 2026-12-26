@@ -9,27 +9,6 @@ RSpec.describe Orders::Reserve, "under concurrent load" do
   let!(:event) { create(:event) }
   let!(:category) { create(:ticket_category, event:, quota: 10) }
 
-  # Runs the block once per item, each in its own thread and connection, all released together.
-  # Returns "sold_out"-style codes for domain errors and the exception itself for anything else.
-  def race(items)
-    barrier = Concurrent::CyclicBarrier.new(items.size)
-    threads = items.map do |item|
-      Thread.new do
-        ActiveRecord::Base.connection_pool.with_connection do |connection|
-          connection.select_value("SELECT 1")
-          raise "threads did not start together" unless barrier.wait(10)
-
-          yield item
-        end
-      rescue ApiError => error
-        error.code
-      rescue StandardError => error
-        error
-      end
-    end
-    threads.map(&:value)
-  end
-
   # Loads its own records, as separate requests would.
   def reserve(customer, quantity:, key: SecureRandom.uuid, ticket_category: category)
     described_class.call(
