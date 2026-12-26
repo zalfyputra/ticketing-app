@@ -134,6 +134,21 @@ RSpec.describe Orders::Reserve do
       }.not_to have_enqueued_job
       expect(Order.count).to eq(0)
     end
+
+    # Solid Queue's error reaches the caller. Active Job rescues its own, and perform_later returns false.
+    [ SolidQueue::Job::EnqueueError, ActiveJob::EnqueueError ].each do |error_class|
+      it "keeps the order and logs when enqueuing fails with #{error_class}" do
+        allow(ExpireOrderJob.queue_adapter).to receive(:enqueue_at).and_raise(error_class, "queue is down")
+
+        result = nil
+        log = capture_log { result = reserve }
+
+        expect(result).to have_attributes(order: Order.sole, replayed: false)
+        expect(result.order).to be_pending
+        expect(category.reload.available_count).to eq(8)
+        expect(log).to include("Could not schedule expiry of order #{result.order.id}: #{error_class}: queue is down")
+      end
+    end
   end
 
   describe "the idempotency key" do
