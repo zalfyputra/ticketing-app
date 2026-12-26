@@ -7,7 +7,7 @@ class TicketCategory < ApplicationRecord
 
   before_validation(on: :create) { self.available_count ||= quota }
 
-  validates :name, presence: true, uniqueness: { scope: :event_id }
+  validates :name, presence: true, uniqueness: { scope: :event_id }, length: { maximum: 255 }
   validates :price_idr, numericality: { only_integer: true, in: 1..MAX_PRICE_IDR }
   validates :quota, numericality: { only_integer: true, in: 1..MAX_INTEGER }
 

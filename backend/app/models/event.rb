@@ -8,6 +8,7 @@ class Event < ApplicationRecord
   enum :status, { draft: "draft", published: "published" }, validate: true
 
   validates :title, :venue, :city, :starts_at, :sale_starts_at, :sale_ends_at, presence: true
+  validates :title, :performer, :venue, :city, length: { maximum: 255 }
   validates :sale_ends_at, comparison: { greater_than: :sale_starts_at }, if: -> { sale_starts_at && sale_ends_at }
   validates :starts_at, comparison: { greater_than_or_equal_to: :sale_ends_at }, if: -> { sale_ends_at && starts_at }
   validates :max_tickets_per_customer, numericality: { only_integer: true, in: 1..MAX_INTEGER }

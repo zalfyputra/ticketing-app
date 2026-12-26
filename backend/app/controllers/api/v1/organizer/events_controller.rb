@@ -1,7 +1,7 @@
 class Api::V1::Organizer::EventsController < Api::V1::Organizer::BaseController
   include Pagination
 
-  TIME_FORMAT = /\A\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-][01]\d:[0-5]\d)?)?\z/
+  TIME_FORMAT = /\A\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d{1,9})?)?(Z|[+-][01]\d:[0-5]\d)?)?\z/
 
   def index
     records, meta = paginate(own_events.order(created_at: :desc, id: :desc))

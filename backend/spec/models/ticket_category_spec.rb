@@ -40,6 +40,11 @@ RSpec.describe TicketCategory do
       .to be_persisted
   end
 
+  it "limits the name to 255 characters" do
+    expect(build(:ticket_category, name: "a" * 255)).to be_valid
+    expect(build(:ticket_category, name: "a" * 256)).not_to be_valid
+  end
+
   describe "#change_quota!" do
     let(:category) { create(:ticket_category, quota: 10, available_count: 6) }
 

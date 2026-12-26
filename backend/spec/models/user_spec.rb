@@ -22,6 +22,12 @@ RSpec.describe User do
     expect(build(:user, name: " ")).not_to be_valid
   end
 
+  it "limits the name and email to 255 characters" do
+    expect(build(:user, name: "a" * 255, email: "#{"a" * 243}@example.com")).to be_valid
+    expect(build(:user, name: "a" * 256)).not_to be_valid
+    expect(build(:user, email: "#{"a" * 244}@example.com")).not_to be_valid
+  end
+
   it "requires a password of at least 8 characters" do
     expect(build(:user, password: "1234567")).not_to be_valid
     expect(build(:user, password: "12345678")).to be_valid

@@ -156,7 +156,7 @@ RSpec.describe "Organizer events", type: :request do
 
     [
       "", "soon", "Monday", "10", "2027-02-30", "2027-13-01T10:00:00Z", "2027-02-01T25:00:00Z",
-      "2027-02-01T10:00:00+99:00", "99999999-01-01", "2027-02-01\0", 1_800_000_000, nil, [ "2027-02-01" ], { a: 1 }, true
+      "2027-02-01T10:00:00+99:00", "2027-02-01T10:00:00.#{"1" * 200}Z", "99999999-01-01", "2027-02-01\0", 1_800_000_000, nil, [ "2027-02-01" ], { a: 1 }, true
     ].each do |value|
       it "rejects the date #{value.inspect}" do
         %i[starts_at sale_starts_at sale_ends_at].each do |field|
@@ -176,6 +176,13 @@ RSpec.describe "Organizer events", type: :request do
     it "rejects text of the wrong type" do
       %i[title performer venue city].product([ 5, [ "a" ], { a: "b" }, "a\0" ]).each do |field, value|
         create_event(**valid, field => value)
+        expect_invalid(field)
+      end
+    end
+
+    it "rejects text that is too long" do
+      %i[title performer venue city].each do |field|
+        create_event(**valid, field => SecureRandom.alphanumeric(20_000))
         expect_invalid(field)
       end
     end

@@ -67,6 +67,19 @@ RSpec.describe "Registrations", type: :request do
     end
   end
 
+  # Random text, because PostgreSQL compresses repeated characters enough to index them.
+  it "rejects a name or email that is too long" do
+    text = SecureRandom.alphanumeric(20_000)
+
+    { name: text, email: "#{text}@example.com" }.each do |field, value|
+      expect { register(valid_params.merge(field => value)) }.not_to change(User, :count)
+
+      expect(response).to have_http_status(422)
+      expect(response.parsed_body.dig("error", "code")).to eq("validation_failed")
+      expect(response.parsed_body.dig("error", "details").keys).to eq([ field.to_s ])
+    end
+  end
+
   it "rejects malformed JSON in the standard error shape" do
     post "/api/v1/registrations", params: "{ nope", headers: { "Content-Type" => "application/json" }
 

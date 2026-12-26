@@ -64,6 +64,21 @@ RSpec.describe "Organizer ticket categories", type: :request do
     end
   end
 
+  # Random text, because PostgreSQL compresses repeated characters enough to index them.
+  it "rejects a name that is too long on create and update" do
+    category = create(:ticket_category, event:)
+    path = "/api/v1/organizer/events/#{event.id}/ticket_categories"
+    name = SecureRandom.alphanumeric(20_000)
+
+    post path, as: :json, headers: headers, params: { name:, price_idr: 1, quota: 1 }
+    expect_invalid(:name)
+    expect(event.ticket_categories.sole).to eq(category)
+
+    patch "#{path}/#{category.id}", as: :json, headers: headers, params: { name: }
+    expect_invalid(:name)
+    expect(category.reload.name.length).to be <= 255
+  end
+
   describe "PATCH /api/v1/organizer/events/:event_id/ticket_categories/:id" do
     let(:category) { create(:ticket_category, event:, quota: 10, available_count: 6) }
 

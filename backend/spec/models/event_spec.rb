@@ -54,6 +54,13 @@ RSpec.describe Event do
     expect(build(:event, max_tickets_per_customer: 2_147_483_648)).not_to be_valid
   end
 
+  it "limits its text to 255 characters" do
+    %i[title performer venue city].each do |field|
+      expect(build(:event, field => "a" * 255)).to be_valid
+      expect(build(:event, field => "a" * 256)).not_to be_valid
+    end
+  end
+
   describe "#publish!" do
     it "refuses an event without categories" do
       event = create(:event, :draft)
