@@ -1,0 +1,3 @@
+# Docs (specs, plans) stay local, never tracked
+docs/
+.DS_Store
