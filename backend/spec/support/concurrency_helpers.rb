@@ -19,6 +19,36 @@ module ConcurrencyHelpers
     end
     threads.map(&:value)
   end
+
+  # Runs the block in a transaction, starts the waiter in a thread, and commits only once the waiter is
+  # blocked by a lock the block took. Returns the waiter's result, or the code of its domain error.
+  def while_blocked(waiter)
+    thread = nil
+    ActiveRecord::Base.transaction do
+      yield
+      thread = Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection { waiter.call }
+      rescue ApiError => error
+        error.code
+      end
+      wait_until_blocking
+    end
+    thread.value
+  end
+
+  private
+
+  def wait_until_blocking
+    deadline = 10.seconds.from_now
+    connection = ActiveRecord::Base.connection
+    until connection.select_value("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid)))")
+      raise "nothing was blocked" if Time.current > deadline
+
+      # Activity is otherwise a snapshot kept for the whole transaction.
+      connection.execute("SELECT pg_stat_clear_snapshot()")
+      sleep 0.01
+    end
+  end
 end
 
 RSpec.configure do |config|

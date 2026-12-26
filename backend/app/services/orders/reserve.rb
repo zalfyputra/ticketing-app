@@ -31,6 +31,7 @@ module Orders
         category = event.ticket_categories.find(ticket_category_id)
         check_purchase_limit!
         take_stock!(category)
+        category.reload # The price may have changed while take_stock! waited for the row.
         Result.new(order: create_order!(category), replayed: false)
       end
       schedule_expiry(result.order) unless result.replayed

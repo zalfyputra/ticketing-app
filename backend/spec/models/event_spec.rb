@@ -48,4 +48,25 @@ RSpec.describe Event do
     expect(build(:event, max_tickets_per_customer: 1.5)).not_to be_valid
     expect(build(:event, max_tickets_per_customer: 1)).to be_valid
   end
+
+  it "requires a ticket limit the column can hold" do
+    expect(build(:event, max_tickets_per_customer: 2_147_483_647)).to be_valid
+    expect(build(:event, max_tickets_per_customer: 2_147_483_648)).not_to be_valid
+  end
+
+  describe "#publish!" do
+    it "refuses an event without categories" do
+      event = create(:event, :draft)
+
+      expect { event.publish! }.to raise_error(ApiError) { |error| expect(error.code).to eq("event_has_no_categories") }
+      expect(event.reload).to be_draft
+    end
+
+    it "publishes an event with a category" do
+      event = create(:ticket_category, event: create(:event, :draft)).event
+      event.publish!
+
+      expect(event.reload).to be_published
+    end
+  end
 end

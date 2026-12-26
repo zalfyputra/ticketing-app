@@ -29,6 +29,39 @@ RSpec.describe TicketCategory do
     end
   end
 
+  it "accepts the largest quota and price an order can be stored with, and nothing above" do
+    max_quota = 2**31 - 1
+    max_price = (2**63 - 1) / max_quota
+
+    expect(build(:ticket_category, quota: max_quota, price_idr: max_price)).to be_valid
+    expect(build(:ticket_category, quota: max_quota + 1)).not_to be_valid
+    expect(build(:ticket_category, price_idr: max_price + 1)).not_to be_valid
+    expect(create(:order, ticket_category: create(:ticket_category, price_idr: max_price), quantity: max_quota))
+      .to be_persisted
+  end
+
+  describe "#change_quota!" do
+    let(:category) { create(:ticket_category, quota: 10, available_count: 6) }
+
+    it "moves the available count by the same amount" do
+      category.change_quota!(15)
+      expect(category.reload).to have_attributes(quota: 15, available_count: 11)
+    end
+
+    it "refuses a quota below the tickets taken" do
+      expect { category.change_quota!(3) }
+        .to raise_error(ApiError) { |error| expect(error.code).to eq("quota_below_committed") }
+      expect(category.reload).to have_attributes(quota: 10, available_count: 6)
+    end
+
+    it "refuses a quota that is not valid" do
+      [ nil, 0, -1, 12.5, 2**31 ].each do |quota|
+        expect { category.reload.change_quota!(quota) }.to raise_error(ActiveRecord::RecordInvalid)
+      end
+      expect(category.reload).to have_attributes(quota: 10, available_count: 6)
+    end
+  end
+
   it "refuses negative stock at the database level" do
     category = create(:ticket_category, quota: 1)
     expect { category.update_column(:available_count, -1) }.to raise_error(ActiveRecord::StatementInvalid)

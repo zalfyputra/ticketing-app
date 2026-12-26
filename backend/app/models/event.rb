@@ -10,5 +10,15 @@ class Event < ApplicationRecord
   validates :title, :venue, :city, :starts_at, :sale_starts_at, :sale_ends_at, presence: true
   validates :sale_ends_at, comparison: { greater_than: :sale_starts_at }, if: -> { sale_starts_at && sale_ends_at }
   validates :starts_at, comparison: { greater_than_or_equal_to: :sale_ends_at }, if: -> { sale_ends_at && starts_at }
-  validates :max_tickets_per_customer, numericality: { only_integer: true, greater_than_or_equal_to: 1 }
+  validates :max_tickets_per_customer, numericality: { only_integer: true, in: 1..MAX_INTEGER }
+
+  # Repeating it changes nothing. Never lock the event row: reservations hold a foreign-key lock on it.
+  def publish!
+    unless ticket_categories.exists?
+      raise ApiError.new("event_has_no_categories", status: :unprocessable_content,
+        message: "Add a ticket category before publishing.")
+    end
+
+    published!
+  end
 end

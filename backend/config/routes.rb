@@ -9,6 +9,15 @@ Rails.application.routes.draw do
       resources :orders, only: %i[index show] do
         post :cancel, on: :member
       end
+      namespace :organizer do
+        resources :events, only: %i[index show create update] do
+          member do
+            post :publish
+            get :sales, to: "sales#show"
+          end
+          resources :ticket_categories, only: %i[create update]
+        end
+      end
       namespace :webhooks do
         post :midtrans, to: "midtrans#create"
       end
