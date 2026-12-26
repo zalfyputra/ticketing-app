@@ -1,0 +1,35 @@
+# Render Blueprint. In Render, set Blueprint Path to backend/render.yaml.
+services:
+  - type: web
+    name: ticketing-api
+    runtime: ruby
+    plan: free
+    rootDir: backend
+    # Migrates here because the free plan has no pre-deploy command.
+    buildCommand: bundle install && bin/rails db:migrate
+    startCommand: bin/rails server
+    healthCheckPath: /up
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ticketing-db
+          property: connectionString
+      - key: RAILS_ENV
+        value: production
+      - key: SOLID_QUEUE_IN_PUMA
+        value: "1"
+      # The rate limiter counts per process, so run only one.
+      - key: WEB_CONCURRENCY
+        value: "1"
+      # Render asks for these when the Blueprint is created.
+      - key: RAILS_MASTER_KEY
+        sync: false
+      - key: MIDTRANS_SERVER_KEY
+        sync: false
+      - key: ORGANIZER_PASSWORD
+        sync: false
+
+databases:
+  - name: ticketing-db
+    plan: free
+    postgresMajorVersion: "17"
