@@ -32,7 +32,8 @@ purchase_limit = { type: :integer, minimum: 1, maximum: ApplicationRecord::MAX_I
 event = { id:, **event_details,
   status: { type: :string, enum: Event.statuses.keys, example: "published", description: "Only published events are public." },
   max_tickets_per_customer: purchase_limit }
-event_input = { **event_details, max_tickets_per_customer: purchase_limit.merge(default: 4) }
+event_changes = { **event_details, max_tickets_per_customer: purchase_limit }
+event_input = { **event_changes, max_tickets_per_customer: purchase_limit.merge(default: 4) }
 
 category_name = text.merge(example: "Festival")
 category_price = rupiah.merge(minimum: 1, maximum: TicketCategory::MAX_PRICE_IDR, example: 750_000,
@@ -119,7 +120,7 @@ RSpec.configure do |config|
           EventWithCategories: object.({ **event, ticket_categories: list_of.(:TicketCategory) }),
           OrganizerEventWithCategories: object.({ **event, ticket_categories: list_of.(:OrganizerTicketCategory) }),
           EventInput: { type: :object, required: event_details.keys - [ :performer ], properties: event_input },
-          EventChanges: { type: :object, properties: event_input, example: { venue: "Teater Cakrawala", city: "Bandung" },
+          EventChanges: { type: :object, properties: event_changes, example: { venue: "Teater Cakrawala", city: "Bandung" },
             description: "Send only the fields to change." },
           TicketCategory: object.(category),
           OrganizerTicketCategory: object.({ **category, quota: category_quota }),
@@ -136,7 +137,7 @@ RSpec.configure do |config|
               description: "ISO 8601 time when an unpaid order gives its tickets back."),
             paid_at: time.merge(nullable: true, example: nil, description: "ISO 8601 time. Null until paid."),
             payment_url: { type: :string, nullable: true, example: "https://payments.example.com/your-order",
-              description: "Midtrans payment page. Null while the page is still being created, or if that failed." },
+              description: "Midtrans payment page. Null while the page is still being created, and once the order is not pending." },
             event: object.(id:, title: event[:title], starts_at: time.merge(example: event.dig(:starts_at, :example)),
               venue: event[:venue], city: event[:city]),
             ticket_category: object.(id:, name: category_name),

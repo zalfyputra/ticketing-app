@@ -71,6 +71,11 @@ RSpec.describe "Orders", type: :request do
         let(:body) { { ticket_category_id: category.id, quantity: 0 } }
       end
 
+      error_response "422", invalid, code: "validation_failed", message: "Validation failed",
+        details: { ticket_category_id: [ "must be a ticket category id" ] } do
+        let(:body) { { ticket_category_id: "first", quantity: 2 } }
+      end
+
       error_response "422", invalid, code: "sale_not_started", message: "Ticket sales have not started yet." do
         let(:category) { create(:ticket_category, event: create(:event, :not_started)) }
       end
@@ -81,6 +86,10 @@ RSpec.describe "Orders", type: :request do
 
       error_response "422", invalid, code: "idempotency_key_missing", message: "Idempotency key is required." do
         let(:idempotency_key) { "" }
+      end
+
+      error_response "422", invalid, code: "idempotency_key_invalid", message: "Idempotency key must be valid text." do
+        let(:idempotency_key) { "\xFF" }
       end
 
       error_response "422", invalid, code: "idempotency_key_mismatch",

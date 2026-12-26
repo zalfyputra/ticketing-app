@@ -25,7 +25,8 @@ RSpec.describe "Webhooks", type: :request do
           transaction_status: { type: :string, example: "settlement",
             description: "`settlement`, or `capture` with fraud status `accept`, is a payment. `expire` and `cancel` release " \
               "the tickets. `deny` on a paid order is recorded for review. Others are ignored." },
-          fraud_status: { type: :string, nullable: true, example: "accept" }
+          fraud_status: { type: :string, nullable: true, example: "accept",
+            description: "A payment counts only with `accept`. A `settlement` may leave it out." }
         }
       }
       let(:order) { create(:order) }

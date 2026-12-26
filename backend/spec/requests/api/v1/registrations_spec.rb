@@ -80,6 +80,21 @@ RSpec.describe "Registrations", type: :request do
     end
   end
 
+  it "limits registrations to 10 within 3 minutes" do
+    10.times do
+      register({})
+      expect(response).to have_http_status(422)
+    end
+
+    expect { register(valid_params) }.not_to change(User, :count)
+    expect(response).to have_http_status(:too_many_requests)
+    expect(response.parsed_body.dig("error", "code")).to eq("rate_limited")
+
+    travel 3.minutes + 1.second
+    register(valid_params)
+    expect(response).to have_http_status(:created)
+  end
+
   it "rejects malformed JSON in the standard error shape" do
     post "/api/v1/registrations", params: "{ nope", headers: { "Content-Type" => "application/json" }
 

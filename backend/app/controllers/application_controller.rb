@@ -9,8 +9,11 @@ class ApplicationController < ActionController::API
         value = params[key]
         next value if value.nil? || (value.is_a?(String) && value.valid_encoding? && value.exclude?("\0"))
 
-        raise ApiError.new("validation_failed", status: 422, message: "Validation failed",
-          details: { key => [ "must be a valid string" ] })
+        reject_param!(key, "must be a valid string")
       end
+    end
+
+    def reject_param!(key, message)
+      raise ApiError.new("validation_failed", status: 422, message: "Validation failed", details: { key => [ message ] })
     end
 end

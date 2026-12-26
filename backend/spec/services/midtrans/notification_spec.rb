@@ -32,6 +32,9 @@ RSpec.describe Midtrans::Notification do
 
   {
     [ "settlement", nil ] => :paid,
+    [ "settlement", "accept" ] => :paid,
+    [ "settlement", "challenge" ] => :ignored,
+    [ "settlement", "deny" ] => :ignored,
     [ "capture", "accept" ] => :paid,
     [ "capture", "challenge" ] => :ignored,
     [ "capture", nil ] => :ignored,

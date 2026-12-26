@@ -42,6 +42,7 @@ paths:
       tags:
       - Auth
       description: Also logs in. Needs no token. Every new account is a customer.
+        At most 10 attempts per 3 minutes from one address.
       parameters: []
       responses:
         '201':
@@ -69,6 +70,19 @@ paths:
                       details:
                         email:
                         - has already been taken
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '429':
+          description: Too many attempts
+          content:
+            application/json:
+              examples:
+                rate_limited:
+                  value:
+                    error:
+                      code: rate_limited
+                      message: Too many registration attempts, try again later
+                      details: {}
               schema:
                 "$ref": "#/components/schemas/Error"
       requestBody:
@@ -420,6 +434,14 @@ paths:
                       code: invalid_quantity
                       message: Quantity must be a whole number of at least 1.
                       details: {}
+                validation_failed:
+                  value:
+                    error:
+                      code: validation_failed
+                      message: Validation failed
+                      details:
+                        ticket_category_id:
+                        - must be a ticket category id
                 sale_not_started:
                   value:
                     error:
@@ -437,6 +459,12 @@ paths:
                     error:
                       code: idempotency_key_missing
                       message: Idempotency key is required.
+                      details: {}
+                idempotency_key_invalid:
+                  value:
+                    error:
+                      code: idempotency_key_invalid
+                      message: Idempotency key must be valid text.
                       details: {}
                 idempotency_key_mismatch:
                   value:
@@ -1409,6 +1437,8 @@ paths:
                   type: string
                   nullable: true
                   example: accept
+                  description: A payment counts only with `accept`. A `settlement`
+                    may leave it out.
         required: true
 components:
   securitySchemes:
@@ -1890,7 +1920,6 @@ components:
           maximum: 2147483647
           example: 4
           description: Most tickets one customer can hold or own for this event.
-          default: 4
       example:
         venue: Teater Cakrawala
         city: Bandung
@@ -2070,7 +2099,7 @@ components:
           nullable: true
           example: https://payments.example.com/your-order
           description: Midtrans payment page. Null while the page is still being created,
-            or if that failed.
+            and once the order is not pending.
         event:
           type: object
           required:

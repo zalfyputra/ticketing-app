@@ -4,7 +4,8 @@ RSpec.describe "Auth", type: :request do
   path "/api/v1/registrations" do
     post "Sign up as a customer" do
       tags "Auth"
-      description "Also logs in. Needs no token. Every new account is a customer."
+      description "Also logs in. Needs no token. Every new account is a customer. " \
+        "At most 10 attempts per 3 minutes from one address."
       consumes "application/json"
       produces "application/json"
       parameter name: :body, in: :body, required: true, schema: {
@@ -26,6 +27,11 @@ RSpec.describe "Auth", type: :request do
       error_response "422", "A field is invalid", code: "validation_failed", message: "Validation failed",
         details: { email: [ "has already been taken" ] } do
         before { create(:user, email: "sari@example.com") }
+      end
+
+      error_response "429", "Too many attempts",
+        code: "rate_limited", message: "Too many registration attempts, try again later" do
+        before { 10.times { post "/api/v1/registrations" } }
       end
     end
   end

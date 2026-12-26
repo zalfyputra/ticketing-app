@@ -12,8 +12,8 @@ class Api::V1::Webhooks::MidtransController < ApplicationController
     if order
       check_amount!(order, notification)
       if notification.unconfirmed_payment?
-        logger.warn("Order #{order.id}: Midtrans reported a payment without status code 200, so it was ignored. " \
-          "Check the payment in the Midtrans dashboard.")
+        logger.warn("Order #{order.id}: Midtrans reported a payment without status code 200, or with a fraud " \
+          "status other than accept, so it was ignored. Check the payment in the Midtrans dashboard.")
       end
       apply(notification.outcome, order)
     else

@@ -23,10 +23,6 @@ class Api::V1::Organizer::BaseController < ApplicationController
       end
     end
 
-    def reject_param!(key, message)
-      raise ApiError.new("validation_failed", status: 422, message: "Validation failed", details: { key => [ message ] })
-    end
-
     def category_json(category)
       TicketCategorySerializer.call(category).merge(quota: category.quota)
     end

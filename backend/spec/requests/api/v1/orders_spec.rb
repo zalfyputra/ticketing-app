@@ -89,7 +89,7 @@ RSpec.describe "Orders", type: :request do
       buy
 
       expect(response).to have_http_status(:created)
-      expect(data["status"]).to eq("expired")
+      expect(data).to include("status" => "expired", "payment_url" => nil)
       expect(Order.sole).to be_expired
       expect(category.reload.available_count).to eq(10)
     end
@@ -246,6 +246,17 @@ RSpec.describe "Orders", type: :request do
 
       expect(data["tickets"]).to eq(tickets.map { |ticket| { "code" => ticket.code } })
       expect(data).not_to include("needs_refund", "payment_reversed_at")
+    end
+
+    it "shows the payment page only while the order is pending" do
+      order = create(:order, customer:, payment_url: MidtransHelpers::PAYMENT_URL)
+
+      { "pending" => MidtransHelpers::PAYMENT_URL, "paid" => nil, "expired" => nil, "cancelled" => nil }.each do |status, url|
+        order.update!(status:)
+        get "/api/v1/orders/#{order.id}", headers: headers
+
+        expect(data).to include("status" => status, "payment_url" => url)
+      end
     end
 
     it "gives 404 for someone else's order" do

@@ -49,8 +49,7 @@ class Api::V1::OrdersController < ApplicationController
       # Compared as bytes, because matching text that is not valid UTF-8 raises.
       return id if id.to_s.b.match?(/\A\d+\z/)
 
-      raise ApiError.new("validation_failed", status: 422, message: "Validation failed",
-        details: { ticket_category_id: [ "must be a ticket category id" ] })
+      reject_param!(:ticket_category_id, "must be a ticket category id")
     end
 
     # Headers can carry bytes that PostgreSQL rejects.

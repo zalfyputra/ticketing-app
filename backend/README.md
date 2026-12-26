@@ -94,7 +94,7 @@ TOKEN=$(curl -s $API/session -H 'Content-Type: application/json' \
   -d '{"email": "budi@example.com", "password": "password123"}' | jq -r .data.token)
 ```
 
-Organizers create events and read sales. The live organizer password is private, so here is a sales report, `GET /api/v1/organizer/events/{id}/sales`:
+Organizers create events and read sales. On a local server, log in as `organizer@example.com` with `password123` to try the organizer endpoints. The live organizer password is private, so here is a sales report, `GET /api/v1/organizer/events/{id}/sales`:
 
 ```json
 {
@@ -136,7 +136,7 @@ bin/rails server
 
 Run the checks with `bundle exec rspec`, `bin/rubocop` and `bundle exec brakeman -q`. Seeding again adds only missing records; it does not reset stock, orders or dates.
 
-The demo events stop being on sale about 29 days after seeding. `bin/rails db:seed:replant` creates them again with fresh dates, but it first erases **all** data in the database.
+The demo events stop being on sale about 29 days after seeding. `bin/rails db:seed:replant` creates them again with fresh dates, but it first erases **all** data in the database. In production, Rails refuses to run it unless you also set `DISABLE_DATABASE_ENVIRONMENT_CHECK=1`.
 
 | Variable | Purpose | Required |
 |---|---|---|
@@ -155,6 +155,7 @@ The demo events stop being on sale about 29 days after seeding. `bin/rails db:se
 
 - **One service:** the API and the background jobs share one process group and one database. That is simple to run, but they cannot scale separately.
 - **Rate limits are per process:** counts live in memory, so a second process would double the limits. A shared store would fix it.
+- **One person can use many accounts:** the purchase limit is per account, and registrations are limited only by IP address. Someone with many accounts can still hold stock without paying.
 - **Refunds are manual:** a payment that arrives after its order ended is flagged and logged. Someone must refund it in Midtrans.
 - **No status check against Midtrans:** if every retry of a notification fails, the payment is missed.
 - **Sandbox payments only:** the sandbox address is fixed in the code.

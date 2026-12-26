@@ -49,6 +49,7 @@ module Midtrans
     end
 
     # transaction_status is not signed but status_code is, so a pending body altered to settlement fails here.
-    def confirmed? = params[:status_code] == "200"
+    # Some payment methods settle without a fraud_status.
+    def confirmed? = params[:status_code] == "200" && [ nil, "accept" ].include?(params[:fraud_status])
   end
 end
