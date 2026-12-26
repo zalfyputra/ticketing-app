@@ -10,9 +10,51 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_085647) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_100003) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "events", force: :cascade do |t|
+    t.bigint "organizer_id", null: false
+    t.string "title", null: false
+    t.string "event_type", null: false
+    t.string "performer"
+    t.string "venue", null: false
+    t.string "city", null: false
+    t.datetime "starts_at", null: false
+    t.datetime "sale_starts_at", null: false
+    t.datetime "sale_ends_at", null: false
+    t.string "status", default: "draft", null: false
+    t.integer "max_tickets_per_customer", default: 4, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organizer_id"], name: "index_events_on_organizer_id"
+  end
+
+  create_table "orders", force: :cascade do |t|
+    t.bigint "customer_id", null: false
+    t.bigint "event_id", null: false
+    t.bigint "ticket_category_id", null: false
+    t.integer "quantity", null: false
+    t.bigint "unit_price_idr", null: false
+    t.bigint "total_idr", null: false
+    t.string "status", default: "pending", null: false
+    t.datetime "expires_at", null: false
+    t.string "idempotency_key", null: false
+    t.string "payment_reference", null: false
+    t.string "payment_url"
+    t.datetime "paid_at"
+    t.boolean "needs_refund", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["customer_id", "event_id"], name: "index_orders_on_customer_id_and_event_id"
+    t.index ["customer_id", "idempotency_key"], name: "index_orders_on_customer_id_and_idempotency_key", unique: true, where: "((status)::text = ANY ((ARRAY['pending'::character varying, 'paid'::character varying])::text[]))"
+    t.index ["event_id"], name: "index_orders_on_event_id"
+    t.index ["payment_reference"], name: "index_orders_on_payment_reference", unique: true
+    t.index ["status", "expires_at"], name: "index_orders_on_status_and_expires_at"
+    t.index ["ticket_category_id"], name: "index_orders_on_ticket_category_id"
+    t.check_constraint "quantity > 0", name: "orders_quantity_positive"
+  end
 
   create_table "sessions", force: :cascade do |t|
     t.bigint "user_id", null: false
@@ -175,6 +217,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_085647) do
     t.index ["key"], name: "index_solid_queue_semaphores_on_key", unique: true
   end
 
+  create_table "ticket_categories", force: :cascade do |t|
+    t.bigint "event_id", null: false
+    t.string "name", null: false
+    t.bigint "price_idr", null: false
+    t.integer "quota", null: false
+    t.integer "available_count", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["event_id", "name"], name: "index_ticket_categories_on_event_id_and_name", unique: true
+    t.check_constraint "available_count <= quota", name: "ticket_categories_available_count_within_quota"
+    t.check_constraint "available_count >= 0", name: "ticket_categories_available_count_not_negative"
+    t.check_constraint "price_idr > 0", name: "ticket_categories_price_idr_positive"
+  end
+
   create_table "users", force: :cascade do |t|
     t.string "name", null: false
     t.string "email", null: false
@@ -185,6 +241,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_085647) do
     t.index ["email"], name: "index_users_on_email", unique: true
   end
 
+  add_foreign_key "events", "users", column: "organizer_id"
+  add_foreign_key "orders", "events"
+  add_foreign_key "orders", "ticket_categories"
+  add_foreign_key "orders", "users", column: "customer_id"
   add_foreign_key "sessions", "users"
   add_foreign_key "solid_queue_batch_executions", "solid_queue_batches", column: "batch_id", on_delete: :cascade
   add_foreign_key "solid_queue_batch_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
@@ -194,4 +254,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_085647) do
   add_foreign_key "solid_queue_ready_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
   add_foreign_key "solid_queue_recurring_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
   add_foreign_key "solid_queue_scheduled_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
+  add_foreign_key "ticket_categories", "events"
 end
