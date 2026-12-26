@@ -1,0 +1,17 @@
+<p>Hi <%= @order.customer.name %>,</p>
+
+<p>Your payment is confirmed. Here are your tickets for <strong><%= @event.title %></strong>.</p>
+
+<p>
+  Venue: <%= @event.venue %>, <%= @event.city %><br>
+  Time: <%= @starts_at %><br>
+  Category: <%= @order.ticket_category.name %>
+</p>
+
+<ul>
+  <% @order.tickets.each do |ticket| %>
+    <li><%= ticket.code %></li>
+  <% end %>
+</ul>
+
+<p>Show one code per person at the entrance.</p>

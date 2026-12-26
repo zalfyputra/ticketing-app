@@ -4,7 +4,7 @@ RSpec.describe Orders::Reserve, "under concurrent load" do
   # Threads use their own connections, so the data must really be committed.
   self.use_transactional_tests = false
 
-  after { [ Order, TicketCategory, Event, User ].each(&:delete_all) }
+  after { [ Ticket, Order, TicketCategory, Event, User ].each(&:delete_all) }
 
   let!(:event) { create(:event) }
   let!(:category) { create(:ticket_category, event:, quota: 10) }

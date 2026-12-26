@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_100003) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_100004) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -47,6 +47,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100003) do
     t.boolean "needs_refund", default: false, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "payment_reversed_at"
     t.index ["customer_id", "event_id"], name: "index_orders_on_customer_id_and_event_id"
     t.index ["customer_id", "idempotency_key"], name: "index_orders_on_customer_id_and_idempotency_key", unique: true, where: "((status)::text = ANY ((ARRAY['pending'::character varying, 'paid'::character varying])::text[]))"
     t.index ["event_id"], name: "index_orders_on_event_id"
@@ -231,6 +232,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100003) do
     t.check_constraint "price_idr > 0", name: "ticket_categories_price_idr_positive"
   end
 
+  create_table "tickets", force: :cascade do |t|
+    t.bigint "order_id", null: false
+    t.bigint "ticket_category_id", null: false
+    t.string "code", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code"], name: "index_tickets_on_code", unique: true
+    t.index ["order_id"], name: "index_tickets_on_order_id"
+    t.index ["ticket_category_id"], name: "index_tickets_on_ticket_category_id"
+  end
+
   create_table "users", force: :cascade do |t|
     t.string "name", null: false
     t.string "email", null: false
@@ -255,4 +267,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100003) do
   add_foreign_key "solid_queue_recurring_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
   add_foreign_key "solid_queue_scheduled_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
   add_foreign_key "ticket_categories", "events"
+  add_foreign_key "tickets", "orders"
+  add_foreign_key "tickets", "ticket_categories"
 end

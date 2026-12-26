@@ -9,6 +9,9 @@ Rails.application.routes.draw do
       resources :orders, only: %i[index show] do
         post :cancel, on: :member
       end
+      namespace :webhooks do
+        post :midtrans, to: "midtrans#create"
+      end
     end
   end
 

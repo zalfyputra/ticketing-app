@@ -42,7 +42,8 @@ RSpec.describe "Orders", type: :request do
           "id" => event.id, "title" => event.title, "starts_at" => event.reload.starts_at.as_json,
           "venue" => event.venue, "city" => event.city
         },
-        "ticket_category" => { "id" => category.id, "name" => category.name }
+        "ticket_category" => { "id" => category.id, "name" => category.name },
+        "tickets" => []
       )
       expect(Order.sole.payment_url).to eq(MidtransHelpers::PAYMENT_URL)
       expect(category.reload.available_count).to eq(8)
@@ -216,10 +217,10 @@ RSpec.describe "Orders", type: :request do
     end
 
     it "runs the same number of queries however many orders there are" do
-      create(:order, customer:)
+      create(:order, customer:).then { |order| create_list(:ticket, 2, order:) }
       headers
       one = count_queries { get "/api/v1/orders", headers: headers }
-      create_list(:order, 3, customer:)
+      create_list(:order, 3, customer:).each { |order| create_list(:ticket, 2, order:) }
 
       expect(count_queries { get "/api/v1/orders", headers: headers }).to eq(one)
       expect(data.size).to eq(4)
@@ -234,6 +235,17 @@ RSpec.describe "Orders", type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(data["id"]).to eq(order.id)
+      expect(data["tickets"]).to eq([])
+    end
+
+    it "shows the ticket codes of a paid order, and nothing about refunds or reversals" do
+      order = create(:order, customer:, status: "paid", needs_refund: true, payment_reversed_at: Time.current)
+      tickets = create_list(:ticket, 2, order:)
+
+      get "/api/v1/orders/#{order.id}", headers: headers
+
+      expect(data["tickets"]).to eq(tickets.map { |ticket| { "code" => ticket.code } })
+      expect(data).not_to include("needs_refund", "payment_reversed_at")
     end
 
     it "gives 404 for someone else's order" do

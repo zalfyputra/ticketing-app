@@ -40,5 +40,8 @@ module Backend
     # Middleware like session, flash, cookies can be added back manually.
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
+
+    # At debug level Action Mailer logs whole emails, ticket codes included. Active Job still logs each delivery job.
+    config.action_mailer.logger = nil
   end
 end

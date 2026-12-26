@@ -47,7 +47,7 @@ RSpec.describe Orders::Release do
     # Threads use their own connections, so the data must really be committed.
     self.use_transactional_tests = false
 
-    after { [ Order, TicketCategory, Event, User ].each(&:delete_all) }
+    after { [ Ticket, Order, TicketCategory, Event, User ].each(&:delete_all) }
 
     it "gives the tickets back once when 5 threads release the same order" do
       results = race([ order.id ] * 5) { |id| described_class.call(Order.find(id), to: "expired") }

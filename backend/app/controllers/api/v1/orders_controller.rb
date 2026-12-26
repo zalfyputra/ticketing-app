@@ -9,7 +9,7 @@ class Api::V1::OrdersController < ApplicationController
   }
 
   def index
-    records, meta = paginate(own_orders.includes(:event, :ticket_category).order(created_at: :desc, id: :desc))
+    records, meta = paginate(own_orders.includes(:event, :ticket_category, :tickets).order(created_at: :desc, id: :desc))
 
     render json: { data: records.map { |order| OrderSerializer.call(order) }, meta: meta }
   end
