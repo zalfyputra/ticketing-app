@@ -1,4 +1,8 @@
 Rails.application.routes.draw do
+  # The UI, and the document from swagger/ that it loads
+  mount Rswag::Ui::Engine => "/api-docs"
+  mount Rswag::Api::Engine => "/api-docs"
+
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
       resources :registrations, only: :create

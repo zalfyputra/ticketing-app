@@ -11,6 +11,8 @@ gem "solid_queue"
 # Serve the generated OpenAPI document and Swagger UI
 gem "rswag-api"
 gem "rswag-ui"
+# rswag-ui loads it, and Ruby 4.0 no longer includes it
+gem "ostruct"
 # Build JSON APIs with ease [https://github.com/rails/jbuilder]
 # gem "jbuilder"
 # Use Redis adapter to run Action Cable in production

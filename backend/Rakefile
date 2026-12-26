@@ -3,4 +3,7 @@
 
 require_relative "config/application"
 
+# Where rswag:specs:swaggerize finds its specs. It reads this while the tasks load.
+ENV["PATTERN"] ||= "spec/openapi/**/*_spec.rb"
+
 Rails.application.load_tasks

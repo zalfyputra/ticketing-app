@@ -1,0 +1,2195 @@
+---
+openapi: 3.0.3
+info:
+  title: Event Ticketing API
+  version: v1
+  description: |
+    Sells event tickets without overselling. An order holds its tickets for 10 minutes while the customer pays.
+
+    **Try it**
+
+    1. Run `POST /api/v1/registrations` to sign up, or `POST /api/v1/session` to log in.
+    2. Copy `data.token` from the response, click **Authorize**, and paste it.
+    3. Run `GET /api/v1/events`, then `GET /api/v1/events/{id}` to see the ticket categories of an event.
+    4. Run `POST /api/v1/events/{event_id}/orders` with a category id and any unique `Idempotency-Key`.
+    5. Open `payment_url` from the response to pay in the Midtrans sandbox.
+
+    Signing up always creates a customer. The Organizer endpoints need an organizer account, which the API cannot create.
+
+    **Conventions**
+
+    - Money is a whole number of rupiah, in fields that end in `_idr`. Times are ISO 8601.
+    - Success bodies are `{ "data": ... }`. Lists add `meta` and have 20 items per page.
+    - Error bodies are `{ "error": { "code", "message", "details" } }`. Use `code` in programs. Malformed JSON gets a 400 `bad_request`.
+servers:
+- url: "/"
+  description: This server
+tags:
+- name: Auth
+  description: Sign up, log in, and log out
+- name: Events
+  description: Browse published events. No token needed
+- name: Orders
+  description: Buy tickets as a customer
+- name: Organizer
+  description: Manage your own events as an organizer
+- name: Webhooks
+  description: Called by Midtrans, not by API users
+paths:
+  "/api/v1/registrations":
+    post:
+      summary: Sign up as a customer
+      tags:
+      - Auth
+      description: Also logs in. Needs no token. Every new account is a customer.
+      parameters: []
+      responses:
+        '201':
+          description: Signed up
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/Session"
+        '422':
+          description: A field is invalid
+          content:
+            application/json:
+              examples:
+                validation_failed:
+                  value:
+                    error:
+                      code: validation_failed
+                      message: Validation failed
+                      details:
+                        email:
+                        - has already been taken
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - email
+              - password
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  example: Sari Wulandari
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                  example: sari@example.com
+                  description: Must not have an account yet.
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  maxLength: 72
+                  example: correct-horse-battery
+        required: true
+  "/api/v1/session":
+    post:
+      summary: Log in
+      tags:
+      - Auth
+      description: Needs no token. At most 10 attempts per 3 minutes from one address.
+      parameters: []
+      responses:
+        '201':
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/Session"
+        '401':
+          description: The email or password is wrong
+          content:
+            application/json:
+              examples:
+                invalid_credentials:
+                  value:
+                    error:
+                      code: invalid_credentials
+                      message: Email or password is incorrect
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '422':
+          description: The email or password is missing
+          content:
+            application/json:
+              examples:
+                parameter_missing:
+                  value:
+                    error:
+                      code: parameter_missing
+                      message: 'Missing parameter: password'
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '429':
+          description: Too many attempts
+          content:
+            application/json:
+              examples:
+                rate_limited:
+                  value:
+                    error:
+                      code: rate_limited
+                      message: Too many login attempts, try again later
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: sari@example.com
+                password:
+                  type: string
+                  format: password
+                  example: correct-horse-battery
+        required: true
+    delete:
+      summary: Log out
+      tags:
+      - Auth
+      description: Revokes the token that sent the request.
+      security:
+      - bearerAuth: []
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '204':
+          description: Logged out
+  "/api/v1/events":
+    get:
+      summary: List upcoming events
+      tags:
+      - Events
+      description: Published events that have not started, soonest first.
+      parameters:
+      - name: event_type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - concert
+          - sports
+          - festival
+          - theater
+          - conference
+        description: Show only this type, for example `concert`.
+      - "$ref": "#/components/parameters/Page"
+      responses:
+        '200':
+          description: One page of events
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/Event"
+                  meta:
+                    "$ref": "#/components/schemas/Meta"
+        '422':
+          description: The event type does not exist
+          content:
+            application/json:
+              examples:
+                invalid_event_type:
+                  value:
+                    error:
+                      code: invalid_event_type
+                      message: 'Event type must be one of: concert, sports, festival,
+                        theater, conference'
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+  "/api/v1/events/{id}":
+    parameters:
+    - name: id
+      in: path
+      schema:
+        type: integer
+      example: 1
+      description: Event id.
+      required: true
+    get:
+      summary: Show an event with its ticket categories
+      tags:
+      - Events
+      description: Shows the price and the live `available_count` of each category.
+      responses:
+        '200':
+          description: The event
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/EventWithCategories"
+        '404':
+          description: No published event has this id
+          content:
+            application/json:
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: not_found
+                      message: Not found
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+  "/api/v1/events/{event_id}/orders":
+    parameters:
+    - name: event_id
+      in: path
+      schema:
+        type: integer
+      example: 1
+      description: Event id.
+      required: true
+    post:
+      summary: Order tickets
+      tags:
+      - Orders
+      description: |
+        Holds the tickets for 10 minutes and returns the `payment_url` to pay at. At most 10 requests per minute.
+
+        Sending the same request again with the same `Idempotency-Key` returns the first order while it is pending or paid,
+        so a retry never buys twice.
+
+        A server without a Midtrans key answers 502 and gives the tickets back.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+        example: my-first-order
+        description: Any text that is unique per order. Change it to place another
+          order.
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not a customer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the customer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '201':
+          description: Ordered. Pay before `expires_at`
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/Order"
+        '200':
+          description: This key was already used for the same order, which is returned
+            again
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/Order"
+        '404':
+          description: No published event has this id, or the category is not part
+            of it
+          content:
+            application/json:
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: not_found
+                      message: Not found
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '409':
+          description: Not enough tickets left
+          content:
+            application/json:
+              examples:
+                sold_out:
+                  value:
+                    error:
+                      code: sold_out
+                      message: Not enough tickets left in this category.
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '422':
+          description: The order is not allowed. `error.code` says why
+          content:
+            application/json:
+              examples:
+                purchase_limit_exceeded:
+                  value:
+                    error:
+                      code: purchase_limit_exceeded
+                      message: You can buy at most 4 tickets for this event.
+                      details: {}
+                invalid_quantity:
+                  value:
+                    error:
+                      code: invalid_quantity
+                      message: Quantity must be a whole number of at least 1.
+                      details: {}
+                sale_not_started:
+                  value:
+                    error:
+                      code: sale_not_started
+                      message: Ticket sales have not started yet.
+                      details: {}
+                sale_ended:
+                  value:
+                    error:
+                      code: sale_ended
+                      message: Ticket sales have ended.
+                      details: {}
+                idempotency_key_missing:
+                  value:
+                    error:
+                      code: idempotency_key_missing
+                      message: Idempotency key is required.
+                      details: {}
+                idempotency_key_mismatch:
+                  value:
+                    error:
+                      code: idempotency_key_mismatch
+                      message: This idempotency key was already used for a different
+                        order.
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              examples:
+                rate_limited:
+                  value:
+                    error:
+                      code: rate_limited
+                      message: Too many order requests, try again later
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '502':
+          description: The payment provider failed. The tickets are given back
+          content:
+            application/json:
+              examples:
+                payment_provider_error:
+                  value:
+                    error:
+                      code: payment_provider_error
+                      message: The payment provider is unavailable, try again later.
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - ticket_category_id
+              - quantity
+              properties:
+                ticket_category_id:
+                  type: integer
+                  format: int64
+                  example: 1
+                  description: Id of a category of this event, from `GET /api/v1/events/{id}`.
+                quantity:
+                  type: integer
+                  minimum: 1
+                  example: 2
+                  description: At most the event's `max_tickets_per_customer`, earlier
+                    orders included.
+        required: true
+  "/api/v1/orders":
+    get:
+      summary: List your orders
+      tags:
+      - Orders
+      description: Newest first.
+      security:
+      - bearerAuth: []
+      parameters:
+      - "$ref": "#/components/parameters/Page"
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not a customer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the customer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '200':
+          description: One page of orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/Order"
+                  meta:
+                    "$ref": "#/components/schemas/Meta"
+  "/api/v1/orders/{id}":
+    parameters:
+    - name: id
+      in: path
+      schema:
+        type: integer
+      example: 1
+      description: Order id.
+      required: true
+    get:
+      summary: Show one of your orders
+      tags:
+      - Orders
+      description: Includes the ticket codes once the order is paid.
+      security:
+      - bearerAuth: []
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not a customer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the customer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/Order"
+        '404':
+          description: You have no order with this id
+          content:
+            application/json:
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: not_found
+                      message: Not found
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+  "/api/v1/orders/{id}/cancel":
+    parameters:
+    - name: id
+      in: path
+      schema:
+        type: integer
+      example: 1
+      description: Order id.
+      required: true
+    post:
+      summary: Cancel an unpaid order
+      tags:
+      - Orders
+      description: Gives the held tickets back at once.
+      security:
+      - bearerAuth: []
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not a customer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the customer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/Order"
+        '404':
+          description: You have no order with this id
+          content:
+            application/json:
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: not_found
+                      message: Not found
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '409':
+          description: The order is no longer pending
+          content:
+            application/json:
+              examples:
+                order_not_cancellable:
+                  value:
+                    error:
+                      code: order_not_cancellable
+                      message: Only a pending order can be cancelled
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+  "/api/v1/organizer/events":
+    get:
+      summary: List your events
+      tags:
+      - Organizer
+      description: Drafts included, newest first.
+      security:
+      - bearerAuth: []
+      parameters:
+      - "$ref": "#/components/parameters/Page"
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not an organizer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the organizer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '200':
+          description: One page of events
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/Event"
+                  meta:
+                    "$ref": "#/components/schemas/Meta"
+    post:
+      summary: Create a draft event
+      tags:
+      - Organizer
+      description: The event stays private until you publish it. Times without an
+        offset are Jakarta time.
+      security:
+      - bearerAuth: []
+      parameters: []
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not an organizer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the organizer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/Event"
+        '422':
+          description: A field is invalid
+          content:
+            application/json:
+              examples:
+                validation_failed:
+                  value:
+                    error:
+                      code: validation_failed
+                      message: Validation failed
+                      details:
+                        sale_ends_at:
+                        - is not a real date and time
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/EventInput"
+        required: true
+  "/api/v1/organizer/events/{id}":
+    parameters:
+    - name: id
+      in: path
+      schema:
+        type: integer
+      example: 1
+      description: Event id.
+      required: true
+    get:
+      summary: Show one of your events
+      tags:
+      - Organizer
+      description: Shows each category with its `quota`.
+      security:
+      - bearerAuth: []
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not an organizer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the organizer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '200':
+          description: The event
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/OrganizerEventWithCategories"
+        '404':
+          description: You have no event with this id
+          content:
+            application/json:
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: not_found
+                      message: Not found
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+    patch:
+      summary: Change an event
+      tags:
+      - Organizer
+      description: Changes only the fields you send. Published events can change too.
+      security:
+      - bearerAuth: []
+      parameters: []
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not an organizer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the organizer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/Event"
+        '404':
+          description: You have no event with this id
+          content:
+            application/json:
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: not_found
+                      message: Not found
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '422':
+          description: A field is invalid
+          content:
+            application/json:
+              examples:
+                validation_failed:
+                  value:
+                    error:
+                      code: validation_failed
+                      message: Validation failed
+                      details:
+                        title:
+                        - can't be blank
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/EventChanges"
+        required: true
+  "/api/v1/organizer/events/{id}/publish":
+    parameters:
+    - name: id
+      in: path
+      schema:
+        type: integer
+      example: 1
+      description: Event id.
+      required: true
+    post:
+      summary: Publish an event
+      tags:
+      - Organizer
+      description: Makes the event public. Add a ticket category first. Repeating
+        it changes nothing.
+      security:
+      - bearerAuth: []
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not an organizer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the organizer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '200':
+          description: Published
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/Event"
+        '404':
+          description: You have no event with this id
+          content:
+            application/json:
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: not_found
+                      message: Not found
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '422':
+          description: The event has no ticket category
+          content:
+            application/json:
+              examples:
+                event_has_no_categories:
+                  value:
+                    error:
+                      code: event_has_no_categories
+                      message: Add a ticket category before publishing.
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+  "/api/v1/organizer/events/{event_id}/ticket_categories":
+    parameters:
+    - name: event_id
+      in: path
+      schema:
+        type: integer
+      example: 1
+      description: Event id.
+      required: true
+    post:
+      summary: Add a ticket category
+      tags:
+      - Organizer
+      description: All tickets of a new category are available.
+      security:
+      - bearerAuth: []
+      parameters: []
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not an organizer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the organizer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/OrganizerTicketCategory"
+        '404':
+          description: You have no event with this id
+          content:
+            application/json:
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: not_found
+                      message: Not found
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '422':
+          description: A field is invalid
+          content:
+            application/json:
+              examples:
+                validation_failed:
+                  value:
+                    error:
+                      code: validation_failed
+                      message: Validation failed
+                      details:
+                        name:
+                        - has already been taken
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/TicketCategoryInput"
+        required: true
+  "/api/v1/organizer/events/{event_id}/ticket_categories/{id}":
+    parameters:
+    - name: event_id
+      in: path
+      schema:
+        type: integer
+      example: 1
+      description: Event id.
+      required: true
+    - name: id
+      in: path
+      schema:
+        type: integer
+      example: 1
+      description: Ticket category id.
+      required: true
+    patch:
+      summary: Change a ticket category
+      tags:
+      - Organizer
+      description: Changes only the fields you send. A new `quota` moves `available_count`
+        by the same amount. Existing orders keep their price.
+      security:
+      - bearerAuth: []
+      parameters: []
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not an organizer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the organizer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/OrganizerTicketCategory"
+        '404':
+          description: Your event has no category with this id
+          content:
+            application/json:
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: not_found
+                      message: Not found
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '422':
+          description: The quota is below the tickets held or sold, or a field is
+            invalid
+          content:
+            application/json:
+              examples:
+                quota_below_committed:
+                  value:
+                    error:
+                      code: quota_below_committed
+                      message: Quota cannot go below the 4 tickets already held or
+                        sold.
+                      details: {}
+                validation_failed:
+                  value:
+                    error:
+                      code: validation_failed
+                      message: Validation failed
+                      details:
+                        price_idr:
+                        - must be a whole number
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/TicketCategoryChanges"
+        required: true
+  "/api/v1/organizer/events/{id}/sales":
+    parameters:
+    - name: id
+      in: path
+      schema:
+        type: integer
+      example: 1
+      description: Event id.
+      required: true
+    get:
+      summary: Show sales per ticket category
+      tags:
+      - Organizer
+      description: Counts sold, held and available tickets, and the revenue in rupiah.
+      security:
+      - bearerAuth: []
+      responses:
+        '401':
+          description: The token is missing, invalid, or expired
+          content:
+            application/json:
+              examples:
+                unauthenticated:
+                  value:
+                    error:
+                      code: unauthenticated
+                      message: Missing, invalid, or expired token
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '403':
+          description: The account is not an organizer
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  value:
+                    error:
+                      code: forbidden
+                      message: Requires the organizer role
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '200':
+          description: Sales of the event
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/Sales"
+        '404':
+          description: You have no event with this id
+          content:
+            application/json:
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: not_found
+                      message: Not found
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+  "/api/v1/webhooks/midtrans":
+    post:
+      summary: Receive a payment notification from Midtrans
+      tags:
+      - Webhooks
+      description: |
+        **Midtrans calls this, not API users.** It needs no token, because `signature_key` proves the sender.
+        The example below has no valid signature, so trying it out answers 401.
+
+        A payment turns a pending order into tickets. A cancelled or expired payment gives the held tickets back.
+        Repeated notifications change nothing.
+      parameters: []
+      responses:
+        '200':
+          description: Accepted, with an empty body. Unknown orders are accepted too
+        '401':
+          description: The signature is missing or wrong
+          content:
+            application/json:
+              examples:
+                invalid_signature:
+                  value:
+                    error:
+                      code: invalid_signature
+                      message: Missing or invalid signature
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '422':
+          description: The amount is not the order total
+          content:
+            application/json:
+              examples:
+                amount_mismatch:
+                  value:
+                    error:
+                      code: amount_mismatch
+                      message: The amount does not match the order
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '503':
+          description: The database failed. Midtrans sends the notification again
+          content:
+            application/json:
+              examples:
+                temporarily_unavailable:
+                  value:
+                    error:
+                      code: temporarily_unavailable
+                      message: Temporarily unavailable, try again later
+                      details: {}
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - order_id
+              - status_code
+              - gross_amount
+              - signature_key
+              - transaction_status
+              description: The fields this API reads. Midtrans sends more.
+              properties:
+                order_id:
+                  type: string
+                  example: TIX-example
+                  description: Payment reference of the order, not its `id`.
+                status_code:
+                  type: string
+                  example: '200'
+                  description: A payment counts only with `200`.
+                gross_amount:
+                  type: string
+                  example: '1500000.00'
+                  description: Rupiah, as text. Must equal the order total.
+                signature_key:
+                  type: string
+                  example: sha512-hex-digest
+                  description: SHA-512 of `order_id`, `status_code`, `gross_amount`
+                    and the server key, joined.
+                transaction_status:
+                  type: string
+                  example: settlement
+                  description: "`settlement`, or `capture` with fraud status `accept`,
+                    is a payment. `expire` and `cancel` release the tickets. `deny`
+                    on a paid order is recorded for review. Others are ignored."
+                fraud_status:
+                  type: string
+                  nullable: true
+                  example: accept
+        required: true
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: The `token` from signing up or logging in.
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      example: 1
+      description: Page number.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 10000
+        default: 1
+  schemas:
+    Error:
+      type: object
+      required:
+      - error
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          - details
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              example: not_found
+              description: Stable, for programs.
+            message:
+              type: string
+              example: Not found
+              description: For people. The wording may change.
+            details:
+              type: object
+              example: {}
+              description: Messages per invalid field. Often empty.
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+    Meta:
+      type: object
+      required:
+      - page
+      - per_page
+      - total
+      additionalProperties: false
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          example: 1
+        per_page:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          minimum: 0
+          example: 1
+          description: Items on all pages together.
+    User:
+      type: object
+      required:
+      - id
+      - name
+      - email
+      - role
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: Sari Wulandari
+        email:
+          type: string
+          format: email
+          example: sari@example.com
+        role:
+          type: string
+          enum:
+          - customer
+          - organizer
+          example: customer
+    Session:
+      type: object
+      required:
+      - user
+      - token
+      - expires_at
+      additionalProperties: false
+      properties:
+        user:
+          "$ref": "#/components/schemas/User"
+        token:
+          type: string
+          example: your-token
+          description: Bearer token. Paste it into Authorize.
+        expires_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time, 30 days after login.
+          example: '2030-01-31T10:00:00.000+07:00'
+    Event:
+      type: object
+      required:
+      - id
+      - title
+      - event_type
+      - performer
+      - venue
+      - city
+      - starts_at
+      - sale_starts_at
+      - sale_ends_at
+      - status
+      - max_tickets_per_customer
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 'Lentera Utara: Night of Lights'
+        event_type:
+          type: string
+          enum:
+          - concert
+          - sports
+          - festival
+          - theater
+          - conference
+          example: concert
+        performer:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Lentera Utara
+          description: Artist, or teams such as "Rajawali Biru vs Samudra Merah".
+            Null when there is none.
+        venue:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Nusantara Arena
+        city:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Jakarta
+        starts_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time. Not before `sale_ends_at`.
+          example: '2030-08-17T19:00:00.000+07:00'
+        sale_starts_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time.
+          example: '2026-01-01T10:00:00.000+07:00'
+        sale_ends_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time. After `sale_starts_at`.
+          example: '2030-08-17T12:00:00.000+07:00'
+        status:
+          type: string
+          enum:
+          - draft
+          - published
+          example: published
+          description: Only published events are public.
+        max_tickets_per_customer:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          example: 4
+          description: Most tickets one customer can hold or own for this event.
+    EventWithCategories:
+      type: object
+      required:
+      - id
+      - title
+      - event_type
+      - performer
+      - venue
+      - city
+      - starts_at
+      - sale_starts_at
+      - sale_ends_at
+      - status
+      - max_tickets_per_customer
+      - ticket_categories
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 'Lentera Utara: Night of Lights'
+        event_type:
+          type: string
+          enum:
+          - concert
+          - sports
+          - festival
+          - theater
+          - conference
+          example: concert
+        performer:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Lentera Utara
+          description: Artist, or teams such as "Rajawali Biru vs Samudra Merah".
+            Null when there is none.
+        venue:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Nusantara Arena
+        city:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Jakarta
+        starts_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time. Not before `sale_ends_at`.
+          example: '2030-08-17T19:00:00.000+07:00'
+        sale_starts_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time.
+          example: '2026-01-01T10:00:00.000+07:00'
+        sale_ends_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time. After `sale_starts_at`.
+          example: '2030-08-17T12:00:00.000+07:00'
+        status:
+          type: string
+          enum:
+          - draft
+          - published
+          example: published
+          description: Only published events are public.
+        max_tickets_per_customer:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          example: 4
+          description: Most tickets one customer can hold or own for this event.
+        ticket_categories:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TicketCategory"
+    OrganizerEventWithCategories:
+      type: object
+      required:
+      - id
+      - title
+      - event_type
+      - performer
+      - venue
+      - city
+      - starts_at
+      - sale_starts_at
+      - sale_ends_at
+      - status
+      - max_tickets_per_customer
+      - ticket_categories
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 'Lentera Utara: Night of Lights'
+        event_type:
+          type: string
+          enum:
+          - concert
+          - sports
+          - festival
+          - theater
+          - conference
+          example: concert
+        performer:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Lentera Utara
+          description: Artist, or teams such as "Rajawali Biru vs Samudra Merah".
+            Null when there is none.
+        venue:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Nusantara Arena
+        city:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Jakarta
+        starts_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time. Not before `sale_ends_at`.
+          example: '2030-08-17T19:00:00.000+07:00'
+        sale_starts_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time.
+          example: '2026-01-01T10:00:00.000+07:00'
+        sale_ends_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time. After `sale_starts_at`.
+          example: '2030-08-17T12:00:00.000+07:00'
+        status:
+          type: string
+          enum:
+          - draft
+          - published
+          example: published
+          description: Only published events are public.
+        max_tickets_per_customer:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          example: 4
+          description: Most tickets one customer can hold or own for this event.
+        ticket_categories:
+          type: array
+          items:
+            "$ref": "#/components/schemas/OrganizerTicketCategory"
+    EventInput:
+      type: object
+      required:
+      - title
+      - event_type
+      - venue
+      - city
+      - starts_at
+      - sale_starts_at
+      - sale_ends_at
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 'Lentera Utara: Night of Lights'
+        event_type:
+          type: string
+          enum:
+          - concert
+          - sports
+          - festival
+          - theater
+          - conference
+          example: concert
+        performer:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Lentera Utara
+          description: Artist, or teams such as "Rajawali Biru vs Samudra Merah".
+            Null when there is none.
+        venue:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Nusantara Arena
+        city:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Jakarta
+        starts_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time. Not before `sale_ends_at`.
+          example: '2030-08-17T19:00:00.000+07:00'
+        sale_starts_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time.
+          example: '2026-01-01T10:00:00.000+07:00'
+        sale_ends_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time. After `sale_starts_at`.
+          example: '2030-08-17T12:00:00.000+07:00'
+        max_tickets_per_customer:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          example: 4
+          description: Most tickets one customer can hold or own for this event.
+          default: 4
+    EventChanges:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 'Lentera Utara: Night of Lights'
+        event_type:
+          type: string
+          enum:
+          - concert
+          - sports
+          - festival
+          - theater
+          - conference
+          example: concert
+        performer:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Lentera Utara
+          description: Artist, or teams such as "Rajawali Biru vs Samudra Merah".
+            Null when there is none.
+        venue:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Nusantara Arena
+        city:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Jakarta
+        starts_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time. Not before `sale_ends_at`.
+          example: '2030-08-17T19:00:00.000+07:00'
+        sale_starts_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time.
+          example: '2026-01-01T10:00:00.000+07:00'
+        sale_ends_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time. After `sale_starts_at`.
+          example: '2030-08-17T12:00:00.000+07:00'
+        max_tickets_per_customer:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          example: 4
+          description: Most tickets one customer can hold or own for this event.
+          default: 4
+      example:
+        venue: Teater Cakrawala
+        city: Bandung
+      description: Send only the fields to change.
+    TicketCategory:
+      type: object
+      required:
+      - id
+      - name
+      - price_idr
+      - available_count
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Festival
+        price_idr:
+          type: integer
+          format: int64
+          description: Price of one ticket in whole rupiah.
+          minimum: 1
+          maximum: 4294967298
+          example: 750000
+        available_count:
+          type: integer
+          minimum: 0
+          example: 500
+          description: Tickets not held and not sold.
+    OrganizerTicketCategory:
+      type: object
+      required:
+      - id
+      - name
+      - price_idr
+      - available_count
+      - quota
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Festival
+        price_idr:
+          type: integer
+          format: int64
+          description: Price of one ticket in whole rupiah.
+          minimum: 1
+          maximum: 4294967298
+          example: 750000
+        available_count:
+          type: integer
+          minimum: 0
+          example: 500
+          description: Tickets not held and not sold.
+        quota:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          example: 500
+          description: Total tickets in this category.
+    TicketCategoryInput:
+      type: object
+      required:
+      - name
+      - price_idr
+      - quota
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Festival
+        price_idr:
+          type: integer
+          format: int64
+          description: Price of one ticket in whole rupiah.
+          minimum: 1
+          maximum: 4294967298
+          example: 750000
+        quota:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          example: 500
+          description: Total tickets in this category.
+    TicketCategoryChanges:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Festival
+        price_idr:
+          type: integer
+          format: int64
+          description: Price of one ticket in whole rupiah.
+          minimum: 1
+          maximum: 4294967298
+          example: 750000
+        quota:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          example: 500
+          description: Total tickets in this category.
+      example:
+        price_idr: 800000
+        quota: 600
+      description: Send only the fields to change.
+    Order:
+      type: object
+      required:
+      - id
+      - status
+      - quantity
+      - unit_price_idr
+      - total_idr
+      - expires_at
+      - paid_at
+      - payment_url
+      - event
+      - ticket_category
+      - tickets
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        status:
+          type: string
+          enum:
+          - pending
+          - paid
+          - expired
+          - cancelled
+          example: pending
+        quantity:
+          type: integer
+          minimum: 1
+          example: 2
+        unit_price_idr:
+          type: integer
+          format: int64
+          description: Price of one ticket when ordered, in whole rupiah.
+          example: 750000
+        total_idr:
+          type: integer
+          format: int64
+          description: "`unit_price_idr` times `quantity`, in whole rupiah."
+          example: 1500000
+        expires_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time when an unpaid order gives its tickets back.
+          example: '2030-08-01T10:10:00.000+07:00'
+        paid_at:
+          type: string
+          format: date-time
+          description: ISO 8601 time. Null until paid.
+          nullable: true
+          example:
+        payment_url:
+          type: string
+          nullable: true
+          example: https://payments.example.com/your-order
+          description: Midtrans payment page. Null while the page is still being created,
+            or if that failed.
+        event:
+          type: object
+          required:
+          - id
+          - title
+          - starts_at
+          - venue
+          - city
+          additionalProperties: false
+          properties:
+            id:
+              type: integer
+              format: int64
+              example: 1
+            title:
+              type: string
+              minLength: 1
+              maxLength: 255
+              example: 'Lentera Utara: Night of Lights'
+            starts_at:
+              type: string
+              format: date-time
+              description: ISO 8601 time.
+              example: '2030-08-17T19:00:00.000+07:00'
+            venue:
+              type: string
+              minLength: 1
+              maxLength: 255
+              example: Nusantara Arena
+            city:
+              type: string
+              minLength: 1
+              maxLength: 255
+              example: Jakarta
+        ticket_category:
+          type: object
+          required:
+          - id
+          - name
+          additionalProperties: false
+          properties:
+            id:
+              type: integer
+              format: int64
+              example: 1
+            name:
+              type: string
+              minLength: 1
+              maxLength: 255
+              example: Festival
+        tickets:
+          type: array
+          example: []
+          description: One per ticket bought. Empty until paid.
+          items:
+            type: object
+            required:
+            - code
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+                example: TKT-EXAMPLE
+                description: Shown at the entrance.
+    Sales:
+      type: object
+      required:
+      - ticket_categories
+      additionalProperties: false
+      properties:
+        ticket_categories:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CategorySales"
+    CategorySales:
+      type: object
+      required:
+      - id
+      - name
+      - quota
+      - sold
+      - held
+      - available
+      - revenue_idr
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Festival
+        quota:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          example: 500
+          description: Total tickets in this category.
+        sold:
+          type: integer
+          minimum: 0
+          example: 120
+          description: Tickets in paid orders.
+        held:
+          type: integer
+          minimum: 0
+          example: 5
+          description: Tickets in pending orders.
+        available:
+          type: integer
+          minimum: 0
+          example: 375
+          description: Tickets not held and not sold.
+        revenue_idr:
+          type: integer
+          format: int64
+          description: Total of paid orders in whole rupiah.
+          minimum: 0
+          example: 90000000

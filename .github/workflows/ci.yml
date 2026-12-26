@@ -54,3 +54,11 @@ jobs:
 
       - name: RSpec
         run: bundle exec rspec
+
+      - name: API docs are up to date
+        run: |
+          bin/rails rswag:specs:swaggerize
+          if ! git diff --exit-code -- swagger; then
+            echo "::error::backend/swagger is stale. Run 'RAILS_ENV=test bin/rails rswag:specs:swaggerize' in backend/ and commit the result."
+            exit 1
+          fi
