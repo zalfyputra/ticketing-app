@@ -32,10 +32,15 @@ RSpec.describe "Midtrans webhook", type: :request do
     end
   end
 
-  %w[challenge deny].each do |fraud_status|
-    it "leaves the order pending for a capture with fraud status #{fraud_status}" do
-      expect_no_change { notify_signed(transaction_status: "capture", fraud_status:) }
+  [ "challenge", "deny", nil ].each do |fraud_status|
+    it "issues no tickets for a capture with fraud status #{fraud_status.inspect}, and logs the order" do
+      log = capture_log do
+        expect { expect_no_change { notify_signed(transaction_status: "capture", fraud_status:) } }.not_to have_enqueued_mail
+      end
+
       expect(response).to have_http_status(:ok)
+      expect(order.reload).to be_pending
+      expect(log).to match(/Order #{order.id}: Midtrans reported a payment .* fraud status other than accept/)
     end
   end
 

@@ -21,6 +21,16 @@ RSpec.describe "Unknown paths", type: :request do
     end
   end
 
+  it "answers a malformed or non-JSON Accept header with a JSON 404" do
+    [ "garbage", "text/html" ].each do |accept|
+      get "/unknown", headers: { "Accept" => accept }
+
+      expect(response).to have_http_status(:not_found)
+      expect(response.media_type).to eq("application/json")
+      expect(response.parsed_body.dig("error", "code")).to eq("not_found")
+    end
+  end
+
   it "answers HEAD with 404" do
     head "/unknown"
     expect(response).to have_http_status(:not_found)

@@ -43,13 +43,14 @@ module Midtrans
 
     attr_reader :params
 
-    def reports_payment?
-      params[:transaction_status] == "settlement" ||
-        (params[:transaction_status] == "capture" && params[:fraud_status] == "accept")
-    end
+    def reports_payment? = %w[settlement capture].include?(params[:transaction_status])
 
     # transaction_status is not signed but status_code is, so a pending body altered to settlement fails here.
-    # Some payment methods settle without a fraud_status.
-    def confirmed? = params[:status_code] == "200" && [ nil, "accept" ].include?(params[:fraud_status])
+    def confirmed? = params[:status_code] == "200" && fraud_check_passed?
+
+    # Some payment methods settle without a fraud_status. A capture always needs one.
+    def fraud_check_passed?
+      params[:fraud_status] == "accept" || (params[:fraud_status].nil? && params[:transaction_status] == "settlement")
+    end
   end
 end

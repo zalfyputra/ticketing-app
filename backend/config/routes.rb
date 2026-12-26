@@ -35,5 +35,5 @@ Rails.application.routes.draw do
   root to: redirect("/api-docs", status: 302)
 
   # Keep this last: it answers every path and method that no route above matches.
-  match "(*path)", to: "errors#not_found", via: :all
+  match "(*path)", to: "errors#not_found", via: :all, defaults: { format: :json }
 end
