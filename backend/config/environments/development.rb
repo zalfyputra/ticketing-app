@@ -47,8 +47,8 @@ Rails.application.configure do
   # Highlight code that triggered database queries in logs.
   config.active_record.verbose_query_logs = true
 
-  # Append comments with runtime information tags to SQL queries in logs.
-  config.active_record.query_log_tags_enabled = true
+  # Query log tags turn off prepared statements, which would write tokens and password digests to the log unfiltered.
+  config.active_record.query_log_tags_enabled = false
 
   # Run jobs through Solid Queue, same as production.
   config.active_job.queue_adapter = :solid_queue
