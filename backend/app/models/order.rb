@@ -1,5 +1,7 @@
 class Order < ApplicationRecord
   HOLD_DURATION = 10.minutes
+  # Payment ends at expires_at, but the notice of a last-second payment arrives later. Keep the tickets until then.
+  PAYMENT_GRACE = 2.minutes
 
   belongs_to :customer, class_name: "User"
   belongs_to :event
@@ -12,7 +14,7 @@ class Order < ApplicationRecord
   scope :holding_stock, -> { where(status: %w[pending paid]) }
 
   # Unpaid orders whose hold has run out.
-  scope :overdue, -> { pending.where(expires_at: ..Time.current) }
+  scope :overdue, -> { pending.where(expires_at: ..PAYMENT_GRACE.ago) }
 
   # Notes that Midtrans may have taken a payment back. True only for the first call on a paid order.
   def record_payment_reversal

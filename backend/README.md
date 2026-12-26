@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/zalfyputra/ticketing-app/actions/workflows/ci.yml/badge.svg)](https://github.com/zalfyputra/ticketing-app/actions/workflows/ci.yml)
 
-A Rails API that sells concert and sports tickets without overselling: when 50 buyers race for 10 tickets, exactly 10 succeed. Tickets are held for 10 minutes while the customer pays through Midtrans, and unpaid holds go back on sale.
+A Rails API that sells concert and sports tickets without overselling: when 50 buyers race for 10 tickets, exactly 10 succeed. Customers have 10 minutes to pay through Midtrans, and unpaid tickets go back on sale 2 minutes later.
 
 Ruby 3.4, Rails 8.1, PostgreSQL 17, Solid Queue, RSpec.
 
@@ -51,7 +51,7 @@ Other cases it handles:
 
 - **Repeated requests:** the same `Idempotency-Key` returns the same order while that order is pending or paid.
 - **Purchase limit:** a lock on the customer row keeps simultaneous orders within the limit per event (4 by default).
-- **Payment against expiry:** both change the order only from `pending`, so only one wins. A payment that arrives too late is flagged for a refund.
+- **Payment against expiry:** both change the order only from `pending`, so only one wins. Tickets stay held for 2 minutes after the payment deadline, because the notice of a last-second payment arrives later. A notice that comes after that is flagged for a refund.
 - **Forged or repeated notifications:** the [webhook](app/controllers/api/v1/webhooks/midtrans_controller.rb) checks the signature and the amount, and issues tickets only once.
 
 ## Try it in two minutes

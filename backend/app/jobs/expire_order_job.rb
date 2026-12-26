@@ -1,4 +1,4 @@
-# Ends one hold at its expires_at. ExpireStaleOrdersJob catches any order this job misses.
+# Ends one hold when its payment grace period is over. ExpireStaleOrdersJob catches any order this job misses.
 class ExpireOrderJob < ApplicationJob
   # Solid Queue shares the app database, so without this the job would be written inside the caller's transaction.
   self.enqueue_after_transaction_commit = true

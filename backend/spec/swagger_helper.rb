@@ -54,7 +54,7 @@ RSpec.configure do |config|
         title: "Event Ticketing API",
         version: "v1",
         description: <<~MARKDOWN
-          Sells event tickets without overselling. An order holds its tickets for 10 minutes while the customer pays.
+          Sells event tickets without overselling. An order holds its tickets while the customer pays, which must happen within 10 minutes.
 
           **Try it**
 
@@ -134,7 +134,7 @@ RSpec.configure do |config|
             unit_price_idr: rupiah.merge(example: 750_000, description: "Price of one ticket when ordered, in whole rupiah."),
             total_idr: rupiah.merge(example: 1_500_000, description: "`unit_price_idr` times `quantity`, in whole rupiah."),
             expires_at: time.merge(example: "2030-08-01T10:10:00.000+07:00",
-              description: "ISO 8601 time when an unpaid order gives its tickets back."),
+              description: "ISO 8601 time when payment closes. An unpaid order gives its tickets back 2 minutes later."),
             paid_at: time.merge(nullable: true, example: nil, description: "ISO 8601 time. Null until paid."),
             payment_url: { type: :string, nullable: true, example: "https://payments.example.com/your-order",
               description: "Midtrans payment page. Null while the page is still being created, and once the order is not pending." },

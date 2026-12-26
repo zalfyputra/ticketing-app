@@ -4,7 +4,7 @@ info:
   title: Event Ticketing API
   version: v1
   description: |
-    Sells event tickets without overselling. An order holds its tickets for 10 minutes while the customer pays.
+    Sells event tickets without overselling. An order holds its tickets while the customer pays, which must happen within 10 minutes.
 
     **Try it**
 
@@ -319,7 +319,7 @@ paths:
       tags:
       - Orders
       description: |
-        Holds the tickets for 10 minutes and returns the `payment_url` to pay at. At most 10 requests per minute.
+        Holds the tickets and returns the `payment_url` to pay at within 10 minutes. At most 10 requests per minute.
 
         Sending the same request again with the same `Idempotency-Key` returns the first order while it is pending or paid,
         so a retry never buys twice.
@@ -2086,7 +2086,8 @@ components:
         expires_at:
           type: string
           format: date-time
-          description: ISO 8601 time when an unpaid order gives its tickets back.
+          description: ISO 8601 time when payment closes. An unpaid order gives its
+            tickets back 2 minutes later.
           example: '2030-08-01T10:10:00.000+07:00'
         paid_at:
           type: string

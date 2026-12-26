@@ -10,7 +10,7 @@ RSpec.describe "Orders", type: :request do
     post "Order tickets" do
       tags "Orders"
       description <<~MARKDOWN
-        Holds the tickets for 10 minutes and returns the `payment_url` to pay at. At most 10 requests per minute.
+        Holds the tickets and returns the `payment_url` to pay at within 10 minutes. At most 10 requests per minute.
 
         Sending the same request again with the same `Idempotency-Key` returns the first order while it is pending or paid,
         so a retry never buys twice.

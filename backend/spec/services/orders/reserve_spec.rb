@@ -104,11 +104,11 @@ RSpec.describe Orders::Reserve do
   end
 
   describe "scheduling the expiry" do
-    it "enqueues ExpireOrderJob at expires_at" do
+    it "enqueues ExpireOrderJob 2 minutes after expires_at" do
       order = nil
 
       expect { order = reserve.order }.to have_enqueued_job(ExpireOrderJob).once
-      expect(ExpireOrderJob).to have_been_enqueued.with(order.id).at(order.expires_at)
+      expect(ExpireOrderJob).to have_been_enqueued.with(order.id).at(order.expires_at + 2.minutes)
     end
 
     it "enqueues nothing for a replay" do

@@ -104,7 +104,7 @@ module Orders
     # The order is already committed, so a failure here is logged, not raised: the customer keeps the order
     # and ExpireStaleOrdersJob expires it. perform_later raises some failures and only records others on the job.
     def schedule_expiry(order)
-      ExpireOrderJob.set(wait_until: order.expires_at).perform_later(order.id) do |job|
+      ExpireOrderJob.set(wait_until: order.expires_at + Order::PAYMENT_GRACE).perform_later(order.id) do |job|
         raise job.enqueue_error || "job was not enqueued" unless job.successfully_enqueued?
       end
     rescue StandardError => error
