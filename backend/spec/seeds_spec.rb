@@ -62,6 +62,14 @@ RSpec.describe "db/seeds.rb" do
     expect(User.organizer.sole.authenticate("organizer-secret")).to be_truthy
   end
 
+  it "creates nothing when a customer already has the organizer's email" do
+    create(:user, email: "organizer@example.com")
+
+    expect { seed }.to raise_error(/organizer@example.com exists but is not an organizer/)
+    expect(User.count).to eq(1)
+    expect(Event.count).to eq(0)
+  end
+
   it "prints nothing, so no password can leak" do
     expect { seed("ORGANIZER_PASSWORD" => "organizer-secret") }.not_to output.to_stdout
   end

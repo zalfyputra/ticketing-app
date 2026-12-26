@@ -45,7 +45,7 @@ sequenceDiagram
     end
 ```
 
-The [concurrency spec](spec/services/orders/reserve_concurrency_spec.rb) runs 50 buyers in 50 threads against a real PostgreSQL database. To check that it catches the bug, I replaced the statement with a separate read and write: it sold 50 of 10 tickets.
+The [concurrency spec](spec/services/orders/reserve_concurrency_spec.rb) runs 50 buyers in 50 threads against a real PostgreSQL database. To check that it catches the bug, the statement was temporarily replaced with a separate read and write: all 50 buyers got a reservation, for 10 tickets.
 
 Other cases it handles:
 
@@ -66,9 +66,9 @@ curl -s $API/events | jq '.data[] | {id, title}'
 EVENT=$(curl -s $API/events | jq '.data[0].id')
 CATEGORY=$(curl -s $API/events/$EVENT | jq '.data.ticket_categories[0].id')
 
-# Log in as a demo customer
-TOKEN=$(curl -s $API/session -H 'Content-Type: application/json' \
-  -d '{"email": "budi@example.com", "password": "password123"}' | jq -r .data.token)
+# Sign up with a new email and keep the token
+TOKEN=$(curl -s $API/registrations -H 'Content-Type: application/json' \
+  -d "{\"name\": \"Demo\", \"email\": \"demo-$(uuidgen)@example.com\", \"password\": \"password123\"}" | jq -r .data.token)
 
 # Order 2 tickets
 curl -s $API/events/$EVENT/orders -H "Authorization: Bearer $TOKEN" \
@@ -87,11 +87,11 @@ Without a Midtrans key, creating the order answers `502`. The order is then `can
 
 With a key, it answers `201` and `payment_url` opens the payment page.
 
-`siti@example.com` and `andi@example.com` have the same password. To sign up instead:
+Three demo customers also exist: `budi@example.com`, `siti@example.com` and `andi@example.com`, all with the password `password123`. Everyone who uses one shares its limit of 4 tickets per event. To log in as one:
 
 ```bash
-curl -s $API/registrations -H 'Content-Type: application/json' \
-  -d '{"name": "Rina", "email": "rina@example.com", "password": "password123"}' | jq
+TOKEN=$(curl -s $API/session -H 'Content-Type: application/json' \
+  -d '{"email": "budi@example.com", "password": "password123"}' | jq -r .data.token)
 ```
 
 Organizers create events and read sales. The live organizer password is private, so here is a sales report, `GET /api/v1/organizer/events/{id}/sales`:
@@ -121,7 +121,9 @@ An order becomes `paid` when Midtrans notifies the API. In the Midtrans dashboar
 
 ## Local setup
 
-You need Ruby 3.4.13 and a running PostgreSQL 17.
+You need Ruby 3.4.13 and PostgreSQL 17. The app expects a local server where your OS user can create databases; otherwise set `PGHOST`, `PGUSER` and `PGPASSWORD`.
+
+Do not put `DATABASE_URL` in `.env`. The test environment reads that file too, so the specs would run against that database and delete its rows.
 
 ```bash
 git clone https://github.com/zalfyputra/ticketing-app.git
@@ -132,7 +134,9 @@ bin/rails db:prepare db:seed
 bin/rails server
 ```
 
-Run the checks with `bundle exec rspec`, `bin/rubocop` and `bundle exec brakeman -q`. Seeding again adds only missing records; it does not reset stock or orders.
+Run the checks with `bundle exec rspec`, `bin/rubocop` and `bundle exec brakeman -q`. Seeding again adds only missing records; it does not reset stock, orders or dates.
+
+The demo events stop being on sale about 29 days after seeding. `bin/rails db:seed:replant` creates them again with fresh dates, but it first erases **all** data in the database.
 
 | Variable | Purpose | Required |
 |---|---|---|

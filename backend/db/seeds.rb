@@ -14,6 +14,8 @@ ActiveRecord::Base.transaction do
   organizer = User.find_or_create_by!(email: "organizer@example.com") do |user|
     user.assign_attributes(name: "Nusantara Live", role: "organizer", password: organizer_password)
   end
+  # Sign-up is open, so a stranger could have taken this address first.
+  raise "#{organizer.email} exists but is not an organizer. Remove that account, then seed again." unless organizer.organizer?
 
   { "budi@example.com" => "Budi Santoso", "siti@example.com" => "Siti Rahma", "andi@example.com" => "Andi Wijaya" }
     .each do |email, name|

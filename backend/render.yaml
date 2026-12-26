@@ -18,9 +18,9 @@ services:
         value: production
       - key: SOLID_QUEUE_IN_PUMA
         value: "1"
-      # The rate limiter counts per process, so run only one.
+      # 0 means no extra Puma workers: one web process keeps the rate limiter correct and saves memory.
       - key: WEB_CONCURRENCY
-        value: "1"
+        value: "0"
       # Render asks for these when the Blueprint is created.
       - key: RAILS_MASTER_KEY
         sync: false
