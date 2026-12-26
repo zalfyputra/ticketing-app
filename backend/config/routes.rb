@@ -3,6 +3,12 @@ Rails.application.routes.draw do
     namespace :v1 do
       resources :registrations, only: :create
       resource :session, only: %i[create destroy]
+      resources :events, only: %i[index show] do
+        resources :orders, only: :create
+      end
+      resources :orders, only: %i[index show] do
+        post :cancel, on: :member
+      end
     end
   end
 
