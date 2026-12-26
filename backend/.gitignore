@@ -1,0 +1,8 @@
+/.bundle
+/.env*
+!/.env.example
+/log/*
+/tmp/*
+/storage/*
+/config/*.key
+/coverage
